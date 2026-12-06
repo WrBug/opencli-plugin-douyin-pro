@@ -26,6 +26,8 @@ cli({
     columns: ['uid', 'nickname', 'sec_uid', 'follower_count', 'signature'],
     func: async (page, kwargs) => {
         const limit = normalizeLimit(kwargs.limit, { max: 100 });
+        // Same-origin context required for the web API fetch.
+        await page.goto('https://www.douyin.com/');
         const self = await resolveSelfIdentity(page);
         const rows = [];
         const seen = new Set();

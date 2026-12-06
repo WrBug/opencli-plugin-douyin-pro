@@ -18,7 +18,7 @@ const RATE_LIMIT_PATTERN = /频繁|稍后再试|太快|请休息|操作过快/;
 
 export const VIDEO_URL_PREFIX = 'https://www.douyin.com/video/';
 
-async function waitFor(page, predicateJs, timeoutMs) {
+export async function waitFor(page, predicateJs, timeoutMs) {
     return Boolean(await page.evaluate(`(() => {
       const started = Date.now();
       return new Promise((resolve) => {

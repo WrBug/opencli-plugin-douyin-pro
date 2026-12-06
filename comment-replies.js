@@ -30,6 +30,11 @@ cli({
         const awemeId = parseAwemeId(kwargs.video);
         const commentId = parseCommentId(kwargs['comment-id']);
         const limit = normalizeLimit(kwargs.limit);
+        // Fetch must run from a same-origin page context; also survives
+        // "Detached while handling command" when no douyin tab is open yet.
+        // Web API 必须从 creator 稳定页上下文发起：www 页面会劫持 fetch 返回 SPA 壳，
+        // 视频页的自我跳转还会导致 evaluate 被脱离。
+        await page.goto(`https://creator.douyin.com/`);
         const rows = [];
         const seen = new Set();
         let cursor = 0;

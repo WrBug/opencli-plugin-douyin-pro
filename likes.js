@@ -33,6 +33,8 @@ cli({
     columns: ['aweme_id', 'desc', 'author', 'digg_count', 'comment_count', 'create_time'],
     func: async (page, kwargs) => {
         const limit = normalizeLimit(kwargs.limit, { max: 100 });
+        // Same-origin context required for the web API fetch.
+        await page.goto('https://www.douyin.com/');
         const self = await resolveSelfIdentity(page);
         if (!self.sec_uid) {
             throw new CommandExecutionError('Cannot resolve your sec_uid from the www session; log into www.douyin.com in the bound Chrome profile.');

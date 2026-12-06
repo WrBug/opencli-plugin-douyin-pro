@@ -14,7 +14,7 @@ import { cli, Strategy } from '@jackwener/opencli/registry';
 import { ArgumentError, AuthRequiredError, CommandExecutionError, EmptyResultError } from '@jackwener/opencli/errors';
 import { normalizeLimit } from './_shared/normalize.js';
 
-const RENDER_TIMEOUT_MS = 15000;
+const RENDER_TIMEOUT_MS = 25000;
 
 // Runs inside the browser via page.evaluate. Parses the user-tab rows the
 // same way the built-in search command parses video rows: pin the stable
@@ -89,10 +89,18 @@ cli({
             if (parsed.length >= limit) break;
         }
         if (parsed.length === 0) {
+            const hooks = String(await page.evaluate('() => Array.from(new Set(Array.from(document.querySelectorAll("[data-e2e]")).map((e) => e.getAttribute("data-e2e")))).join(" | ")'));
+            const sample = bodyText.slice(0, 300).replace(/\s+/g, ' ');
             if (rowCount === 0) {
-                throw new EmptyResultError(`No user results rendered for "${keyword}" within ${RENDER_TIMEOUT_MS / 1000}s`);
+                throw new EmptyResultError(
+                    `No user results rendered for "${keyword}" within ${RENDER_TIMEOUT_MS / 1000}s`,
+                    `body hooks: [${hooks}] body head: ${sample}`,
+                );
             }
-            throw new CommandExecutionError('Search page rendered but no recognizable user rows were found (site markup may have changed)');
+            throw new CommandExecutionError(
+                `Search page rendered ${rowCount} rows but no recognizable user links were found (site markup may have changed)`,
+                `body hooks: [${hooks}] body head: ${sample}`,
+            );
         }
         return parsed;
     },

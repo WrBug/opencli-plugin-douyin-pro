@@ -22,7 +22,7 @@ opencli plugin install github:WrBug/opencli-plugin-douyin-pro
 | 命令 | 说明 | 状态 |
 | --- | --- | --- |
 | `opencli douyin comments --video <id> --limit 20` | 查询视频评论列表（cid/昵称/内容/点赞/回复数/时间/IP） | ✅ 真机验证通过 |
-| `opencli douyin comment-replies --video <id> --comment-id <cid>` | 查询一条评论的回复列表 | ⚠️ 回复接口被签名门禁拦截（返回空），待改走 UI 展开抓取路线 |
+| `opencli douyin comment-replies --video <id> --comment-id <cid>` | 查询一条评论的回复列表（展开回复，截获页面自身签名请求；预展开场景用 DOM 形状解析兜底，此时 cid 为空） | ✅ 真机验证通过 |
 | `opencli douyin comment-post --video <id> --text '...'` | **发布评论**（浏览器 UI 自动化，真实写入） | 🧪 未真机测试 |
 | `opencli douyin comment-reply --video <id> --nickname <昵称> --snippet <片段> --text '...'` | **回复指定评论**（按昵称+正文片段定位） | 🧪 未真机测试 |
 | `opencli douyin follower-count` | 当前账号粉丝数/关注数/获赞总数 | ✅ 真机验证通过 |

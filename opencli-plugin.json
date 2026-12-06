@@ -1,0 +1,6 @@
+{
+  "name": "douyin-pro",
+  "version": "0.1.0",
+  "opencli": ">=2.0.0",
+  "description": "抖音扩展命令：评论读取与发布、粉丝数、点赞/关注列表、用户搜索——补齐官方 opencli douyin 适配器缺失的能力"
+}

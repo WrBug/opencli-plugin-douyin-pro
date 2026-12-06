@@ -1,0 +1,13 @@
+{
+  "name": "opencli-plugin-douyin-pro",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "description": "Douyin extended commands for OpenCLI (comments, follower stats, likes/following, user search)",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@jackwener/opencli": "^2.0.3"
+  }
+}

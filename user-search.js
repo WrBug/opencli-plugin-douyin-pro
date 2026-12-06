@@ -5,40 +5,54 @@
  * (user tab), following the same approach as the built-in `douyin search`
  * command — the web search XHR requires SPA-computed a_bogus/msToken
  * signatures that bare page-context fetch cannot produce, so we read the
- * rendered DOM instead. Card classnames churn between builds; we only pin
- * the stable container hook [data-e2e="scroll-list"] and parse rows by shape.
+ * rendered DOM instead.
+ *
+ * Anchor: rendered cards always carry `a[href*="/user/<sec_uid>"]` links
+ * (verified live: ~20 links appear within seconds of load). Card classnames
+ * churn between builds, so we never pin them — we wait for user links, then
+ * walk up from each link to collect nickname / follower text / signature.
  *
  * Prerequisite: the bound Chrome profile must be logged into www.douyin.com.
  */
 import { cli, Strategy } from '@jackwener/opencli/registry';
 import { ArgumentError, AuthRequiredError, CommandExecutionError, EmptyResultError } from '@jackwener/opencli/errors';
-import { normalizeLimit } from './_shared/normalize.js';
+import { normalizeLimit, SEC_UID_PATTERN } from './_shared/normalize.js';
 
-const RENDER_TIMEOUT_MS = 25000;
+const RENDER_TIMEOUT_MS = 30000;
 
-// Runs inside the browser via page.evaluate. Parses the user-tab rows the
-// same way the built-in search command parses video rows: pin the stable
-// container hook, extract by shape (nickname = link text, follower count =
-// digit + 粉丝, remainder = signature).
+// Runs inside the browser via page.evaluate. Walks up from each user link to
+// find a text block containing 粉丝 (follower count), parsing fields by shape.
 const EXTRACT_USERS_JS = `(() => {
-  const list = document.querySelector('[data-e2e="scroll-list"]');
-  if (!list) return [];
+  const seen = new Set();
   const out = [];
-  for (const li of list.querySelectorAll('li')) {
-    const link = li.querySelector('a[href*="/user/"]');
-    if (!link) continue;
-    const href = link.getAttribute('href') || '';
+  for (const a of document.querySelectorAll('a[href*="/user/"]')) {
+    const href = a.getAttribute('href') || '';
     const m = href.match(/\\/user\\/([A-Za-z0-9_-]+)/);
-    if (!m) continue;
-    const text = (li.textContent || '').replace(/\\s+/g, ' ').trim();
-    const nickname = (link.textContent || '').replace(/\\s+/g, ' ').trim() || text.split(' ')[0];
+    if (!m || !/^MS4wLjABAAAA/.test(m[1]) || seen.has(m[1])) continue;
+    seen.add(m[1]);
+    let box = a;
+    let text = (a.textContent || '').replace(/\\s+/g, ' ').trim();
+    for (let i = 0; i < 5 && box.parentElement; i += 1) {
+      box = box.parentElement;
+      const t = (box.innerText || '').replace(/\\s+/g, ' ').trim();
+      if (t.length > text.length) text = t;
+      if (text.includes('粉丝')) break;
+    }
+    const alt = ((a.querySelector('img') || {}).alt || '').replace(/\\s+/g, ' ').trim();
+    let nickname = alt && alt.length <= 30 ? alt : '';
+    if (!nickname) {
+      // Card link usually wraps the whole card; the nickname is the leading
+      // run before 关注抖音号 / 获赞 / 粉丝 markers.
+      nickname = text.split('关注抖音号')[0].trim();
+      if (!nickname || nickname.length > 30 || /\\d/.test(nickname.slice(-1))) {
+        nickname = (text.match(/^([^\\s:：]{1,20}?)(?=(?:[\\d.]+\\s*(?:粉丝|获赞))|关注抖音号|$)/) || [])[1] || text.split(' ')[0];
+      }
+    }
+    nickname = nickname.slice(0, 30);
     const followerMatch = text.match(/([\\d.]+\\s*[万亿]?)\\s*粉丝/);
     let signature = '';
-    if (text.includes('粉丝')) {
-      signature = text.slice(text.indexOf('粉丝') + 2).trim();
-    } else if (text !== nickname) {
-      signature = text;
-    }
+    if (text.includes('粉丝')) signature = text.slice(text.indexOf('粉丝') + 2).trim();
+    else if (text !== nickname) signature = text;
     out.push({
       sec_uid: m[1],
       nickname,
@@ -46,6 +60,7 @@ const EXTRACT_USERS_JS = `(() => {
       signature: signature.slice(0, 120),
       url: 'https://www.douyin.com/user/' + m[1],
     });
+    if (out.length >= 50) break;
   }
   return out;
 })()`;
@@ -69,16 +84,20 @@ cli({
         const url = `https://www.douyin.com/search/${encodeURIComponent(keyword)}?type=user`;
         await page.goto(url);
         const started = Date.now();
-        let rowCount = 0;
+        let linkCount = 0;
         while (Date.now() - started < RENDER_TIMEOUT_MS) {
-            rowCount = Number(await page.evaluate(`() => (document.querySelector('[data-e2e="scroll-list"]')?.querySelectorAll('li') || []).length`));
-            if (rowCount > 0) break;
+            linkCount = Number(await page.evaluate(`() => {
+              let n = 0;
+              for (const a of document.querySelectorAll('a[href*="/user/"]')) {
+                const m = (a.getAttribute('href') || '').match(/\\/user\\/(MS4wLjABAAAA[A-Za-z0-9_-]+)/);
+                if (m) n += 1;
+              }
+              return n;
+            }`));
+            if (linkCount > 0) break;
             await new Promise((resolve) => setTimeout(resolve, 1000));
         }
         const bodyText = String(await page.evaluate('() => document.body?.innerText || ""'));
-        if (/请登录|扫码登录|验证码/.test(bodyText.slice(0, 2000))) {
-            throw new AuthRequiredError('www.douyin.com', 'The search page shows a login gate; log into www.douyin.com in the bound Chrome profile.');
-        }
         const extracted = await page.evaluate(EXTRACT_USERS_JS);
         const parsed = [];
         const seen = new Set();
@@ -89,17 +108,20 @@ cli({
             if (parsed.length >= limit) break;
         }
         if (parsed.length === 0) {
-            const hooks = String(await page.evaluate('() => Array.from(new Set(Array.from(document.querySelectorAll("[data-e2e]")).map((e) => e.getAttribute("data-e2e")))).join(" | ")'));
-            const sample = bodyText.slice(0, 300).replace(/\s+/g, ' ');
-            if (rowCount === 0) {
+            if (linkCount === 0) {
+                const hooks = String(await page.evaluate('() => Array.from(new Set(Array.from(document.querySelectorAll("[data-e2e]")).map((e) => e.getAttribute("data-e2e")))).join(" | ")'));
+                const sample = bodyText.slice(0, 300).replace(/\s+/g, ' ');
+                if (/请登录|扫码登录/.test(bodyText.slice(0, 2000)) && !bodyText.includes('粉丝')) {
+                    throw new AuthRequiredError('www.douyin.com', 'The search page shows a login gate; log into www.douyin.com in the bound Chrome profile.');
+                }
                 throw new EmptyResultError(
                     `No user results rendered for "${keyword}" within ${RENDER_TIMEOUT_MS / 1000}s`,
-                    `body hooks: [${hooks}] body head: ${sample}`,
+                    `user links: ${linkCount}; body hooks: [${hooks}] body head: ${sample}`,
                 );
             }
             throw new CommandExecutionError(
-                `Search page rendered ${rowCount} rows but no recognizable user links were found (site markup may have changed)`,
-                `body hooks: [${hooks}] body head: ${sample}`,
+                `Found ${linkCount} user links but none parsed (site markup may have changed)`,
+                `body head: ${bodyText.slice(0, 300).replace(/\s+/g, ' ')}`,
             );
         }
         return parsed;

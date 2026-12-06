@@ -28,7 +28,7 @@ opencli plugin install github:WrBug/opencli-plugin-douyin-pro
 | `opencli douyin follower-count` | 当前账号粉丝数/关注数/获赞总数 | ✅ 真机验证通过 |
 | `opencli douyin likes --limit 20` | 自己点赞过的作品 | ✅ 端点连通（返回空与账号实际相符） |
 | `opencli douyin following --limit 20` | 自己的关注列表 | ✅ 端点连通（返回空与账号实际相符） |
-| `opencli douyin user-search --keyword '...'` | 按关键词搜索抖音用户 | ⚠️ 页面可渲染时可用；高频调用会触发风控登录门（命令已内置检测） |
+| `opencli douyin user-search --keyword '...'` | 按关键词搜索抖音用户 | ✅ 真机验证通过（DOM 提取） |
 
 内置适配器已覆盖、无需本插件的能力：投稿/草稿/定时发布、作品列表与分析、视频详情、话题/位置/合集、关键词视频搜索、账号登录（`opencli douyin login`）。
 
